@@ -1,0 +1,3 @@
+Términos disponibles: 25
+Simplificación: applied
+Treeplot:  20  términos;  5  grupos.

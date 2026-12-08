@@ -7,7 +7,6 @@
 .Rprofile
 
 # Local analyses and private data
-/results/
 /data_private/
 /local/
 /private/

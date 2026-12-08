@@ -1,8 +1,6 @@
-# BioDataMX | Functional Enrichment Analysis
+# **Functional Enrichment Analysis**
 
 **Análisis de enriquecimiento funcional de genes humanos con R y Gene Ontology.**
-
-*Bioinformatics for reproducible science · Tutorial en español*
 
 Este proyecto reúne una herramienta reproducible de análisis de sobrerrepresentación (ORA, *Over-Representation Analysis*) y una guía de estudio para comprender sus fundamentos estadísticos, visualizar los resultados e interpretarlos biológicamente. Está dirigido a estudiantes, investigadores y personas que comienzan en bioinformática.
 
@@ -10,12 +8,33 @@ No necesitas valores de expresión ni experiencia previa programando en R para e
 
 ## Empieza aquí
 
-| Quiero… | Recurso |
+| Recurso | Descripción |
 | --- | --- |
-| Analizar mis genes | [Tutorial ejecutable (.Rmd)](ORA_GO_Human_Tutorial.Rmd) |
-| Probar el tutorial | [Datos de ejemplo (.csv)](genes.csv) |
-| Consultar la guía de estudio | [Documentación y formatos de lectura](docs/README.md) |
-| Citar el proyecto | [Información de citación](CITATION.cff) |
+| [Tutorial en línea](https://biodatamx.github.io/functional-enrichment-analysis/) | Consulta la guía HTML desde tu navegador. |
+| [Guía de estudio PDF](docs/ORA_GO_Human_Tutorial.pdf) | Estudia los fundamentos y la metodología. |
+| [R Markdown](ORA_GO_Human_Tutorial.Rmd) | Realiza tu propio análisis. |
+| [Datos de ejemplo](genes.csv) | Prueba el tutorial. |
+| [Resultados de ejemplo](results/example_DNA_repair/) | Explora las tablas y figuras generadas. |
+
+## Resultados de ejemplo
+
+El siguiente análisis se realizó utilizando los 25 genes
+relacionados con reparación del DNA incluidos en `genes.csv`.
+
+Los resultados permiten explorar los procesos biológicos
+sobrerrepresentados, los genes asociados a cada término
+y las relaciones funcionales entre términos GO.
+
+### Dotplot
+
+![Dotplot](results/example_DNA_repair/dotplot.png)
+
+### Treeplot
+
+![Treeplot](results/example_DNA_repair/treeplot.png)
+
+Consulta todas las tablas y visualizaciones en la
+[carpeta de resultados](results/example_DNA_repair).
 
 ## Análisis rápido en tres pasos
 
