@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If this tutorial or workflow was useful in your work, please consider citing this repository alongside the original software and methodological references."
+title: "BioDataMX: Human Gene Ontology Enrichment Analysis"
+type: software
+authors:
+  - family-names: Valderrama
+    given-names: Raúl
+repository-code: "https://github.com/BiodataMx/functional-enrichment-analysis"
+license: MIT

@@ -1,0 +1,1156 @@
+---
+title: "Análisis de sobrerrepresentación de genes humanos (ORA)"
+author: "Raúl Valderrama"
+subtitle: "Análisis rápido y guía de estudio"
+output:
+  pdf_document:
+    toc: true
+    toc_depth: 2
+    number_sections: false
+    latex_engine: xelatex
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 2
+    number_sections: false
+    code_folding: hide
+    theme: flatly
+    self_contained: true
+    df_print: paged
+---
+
+# Empieza aquí: análisis en 3 pasos {#inicio}
+
+Este documento tiene dos rutas. **Ruta 1 — análisis rápido:** utiliza tus genes y genera automáticamente tablas y figuras. **Ruta 2 — guía de estudio:** después de obtener los resultados, estudia la teoría, el código y los ejemplos ilustrados. No necesitas leer la segunda ruta para ejecutar la primera.
+
+## 1. Prepara tu archivo
+
+Guarda el Rmd y tu archivo `genes.csv` en la misma carpeta. El CSV debe tener una columna llamada exactamente `gene`, con un símbolo oficial de gen humano (HGNC) por fila:
+
+```text
+gene
+BRCA1
+BRCA2
+RAD51
+ATM
+ATR
+```
+
+Puedes usar el `genes.csv` de ejemplo (25 genes relacionados con reparación del DNA) para una primera prueba. Para tus datos, reemplaza su contenido o usa otro nombre de archivo. No se necesitan log2FC, p-values, counts ni valores de expresión; selecciona los genes de interés antes de usar este tutorial. No combines varios genes en una misma celda ni uses identificadores Ensembl en lugar de símbolos.
+
+## 2. Configura tu análisis {#configuracion-basica}
+
+En RStudio, abre el archivo `.Rmd` (no el HTML) y busca el bloque `configuration-basic`. Modifica únicamente las primeras dos asignaciones del siguiente bloque para cambiar el nombre de la corrida y el archivo. El resto de los parámetros ya está preparado para un análisis GO BP de genes humanos.
+
+```{r configuration-basic, class.source="fold-show"}
+# MODIFICA ESTAS DOS LÍNEAS
+analysis_name <- "example_DNA_repair"
+gene_file <- "genes.csv"
+
+# Opciones básicas (si tu pregunta lo requiere)
+ontology <- "BP"         # BP: procesos; MF: función; CC: componente
+background_file <- ""    # CSV opcional de todos los genes elegibles
+```
+
+**Importante antes de un análisis experimental:** el universo debe representar los genes que podían ser seleccionados. Para RNA-seq, usa los genes elegibles para el criterio de expresión diferencial; para WES, los genes analizables según cobertura y filtros; para paneles dirigidos, los genes evaluables del panel. El archivo del universo también lleva la columna `gene`. Si dejas `background_file <- ""`, se utilizará la referencia GO por defecto: es una opción exploratoria, no necesariamente la referencia experimental correcta. Lee [Universo de referencia](#universo) si tienes dudas.
+
+## 3. Ejecuta y consulta los resultados
+
+- Si es la primera vez, instala las [paqueterías](#instalacion) antes de pulsar Knit.
+- Pulsa **Knit → Knit to HTML** en RStudio. Se ejecutarán todos los bloques de análisis en orden, sin seleccionar líneas ni modificar las figuras. Si ya instalaste las dependencias, no vuelvas a instalarlas.
+- Abre el reporte HTML y consulta [Resumen de resultados](#resumen-resultados) y [Figuras de tu análisis](#figuras-resultados). Los CSV, PNG y SVG se guardan en `results/`, dentro de una subcarpeta con el nombre de la corrida y fecha/hora.
+
+Las rutas relativas se interpretan desde la carpeta del Rmd al usar Knit. Para ejecutar bloques manualmente, verifica `getwd()` y ejecuta de arriba hacia abajo. No necesitas cambiar `setwd()`. Si solo quieres los resultados, puedes detener tu lectura al terminar la Ruta 1; la Ruta 2 es material de aprendizaje. Los bloques de código se pueden desplegar con **Code** en el HTML. Para una copia de lectura, selecciona **Knit → Knit to PDF** (requiere una distribución de LaTeX con XeLaTeX).
+
+**¿Qué pasa si no hay términos significativos?** No es un error: se guardan las tablas y se omiten las figuras que no pueden construirse. Si una visualización falla, las demás se siguen intentando. Los errores de entrada o de análisis estadístico sí requieren corregir los datos.
+
+# Ruta 1 — Ejecuta tu análisis
+
+## Instalación (solo la primera vez) {#instalacion}
+
+Requisitos: R, RStudio y Pandoc (normalmente incluido con RStudio). Copia y ejecuta las siguientes líneas en la consola una sola vez. Este bloque no se ejecuta durante Knit. Si ya tienes las dependencias instaladas, pasa directamente al análisis.
+
+```{r install-packages, eval=FALSE, class.source="fold-show"}
+if (!requireNamespace("BiocManager", quietly = TRUE))
+  install.packages("BiocManager")
+install.packages("rmarkdown")
+install.packages("knitr")
+install.packages("ggplot2")
+install.packages("svglite")
+install.packages("wordcloud")
+install.packages("RColorBrewer")
+install.packages("viridisLite")
+BiocManager::install("clusterProfiler", ask = FALSE, update = FALSE)
+BiocManager::install("AnnotationDbi", ask = FALSE, update = FALSE)
+BiocManager::install("org.Hs.eg.db", ask = FALSE, update = FALSE)
+BiocManager::install("enrichplot", ask = FALSE, update = FALSE)
+BiocManager::install("GOSemSim", ask = FALSE, update = FALSE)
+```
+
+Usa una versión de Bioconductor compatible con R. Este flujo parte del script escrito para R 4.5. Las versiones se registran al final de cada análisis. Si tienes problemas de instalación, consulta `BiocManager::valid()`.
+
+```{r libraries, message=FALSE}
+library(clusterProfiler)
+library(AnnotationDbi)
+library(org.Hs.eg.db)
+library(enrichplot)
+library(ggplot2)
+library(svglite)
+library(wordcloud)
+```
+
+## Configuración avanzada (opcional) {#configuracion-avanzada}
+
+Para el análisis estándar **no modifiques este bloque**. Los valores conservan los umbrales del script personal. Puedes consultarlos más tarde en la guía de estudio. Para probar sin CSV, asigna `gene_file <- ""` en el bloque básico: se utilizará el vector de ejemplo `manual_genes`.
+
+```{r configuration-advanced}
+# Nombre de la columna que contiene los genes de tu interés
+gene_column <- "gene"
+
+# Lista manual: se utiliza únicamente si gene_file es "".
+manual_genes <- c("BRCA1", "BRCA2", "RAD51", "RAD51C", "RAD51D",
+                  "ATM", "ATR", "CHEK1", "CHEK2", "FANCA",
+                  "FANCD2", "FANCI", "PALB2", "BARD1", "BRIP1",
+                  "MRE11", "RAD50", "NBN", "RPA1", "RPA2",
+                  "BLM", "EXO1", "RBBP8", "XRCC2", "XRCC3")
+
+# Nombre de la columna que contiene los genes de tu interés
+background_column <- "gene"
+
+# Parámetros estadísticos.
+fdr_cutoff <- 0.05
+qvalue_cutoff <- 0.05
+min_gs_size <- 10
+max_gs_size <- 500
+
+# Reducción de redundancia de términos GO.
+reduce_redundancy <- TRUE
+similarity_cutoff <- 0.5
+
+# Visualización.
+show_category <- 15
+show_network <- TRUE
+network_categories <- 10
+heat_categories <- 10
+tree_categories <- 20
+emap_categories <- 15
+max_clusters <- 5
+min_edge <- 0.2
+
+# Paletas y semilla para las figuras.
+palette_dot <- "viridis"
+palette_bar <- "cividis"
+palette_network <- "viridis"
+random_seed <- 123
+
+# Carpeta de salida.
+output_root <- "results"
+```
+
+## 1. Leer y preparar los genes
+
+Leemos el CSV, eliminamos espacios, entradas vacías y duplicados, y comprobamos que haya genes. Se valida también el universo, si se proporcionó. No se modifica la capitalización de los símbolos ni se resuelven alias automáticamente.
+
+```{r input, results="hide"}
+stopifnot(grepl("^[A-Za-z0-9_-]+$", analysis_name),
+          ontology %in% c("BP", "MF", "CC"),
+          is.finite(fdr_cutoff), fdr_cutoff > 0, fdr_cutoff <= 1,
+          min_gs_size >= 1, max_gs_size >= min_gs_size,
+          similarity_cutoff >= 0, similarity_cutoff <= 1,
+          qvalue_cutoff >= 0, qvalue_cutoff <= 1,
+          all(c(show_category, network_categories, heat_categories,
+                tree_categories, emap_categories, max_clusters) >= 1),
+          all(c(show_category, network_categories, heat_categories,
+                tree_categories, emap_categories, max_clusters) %% 1 == 0),
+          min_edge >= 0, min_edge <= 1)
+
+read_symbols <- function(file, column) {
+  if (!file.exists(file)) stop("No se encontró el archivo: ", file)
+  tbl <- read.csv(file, colClasses = "character", check.names = FALSE)
+  if (!column %in% names(tbl)) {
+    stop("No existe la columna '", column, "' en ", file,
+         ". Columnas disponibles: ", paste(names(tbl), collapse = ", "))
+  }
+  tbl[[column]]
+}
+
+clean_symbols <- function(x) {
+  x <- trimws(as.character(x))
+  unique(x[!is.na(x) & nzchar(x)])
+}
+
+raw_genes <- if (nzchar(gene_file)) {
+  read_symbols(gene_file, gene_column)
+} else {
+  manual_genes
+}
+
+gene_symbols <- clean_symbols(raw_genes)
+if (!length(gene_symbols)) stop("La lista de genes está vacía.")
+
+use_background <- nzchar(background_file)
+background_symbols <- if (use_background) {
+  clean_symbols(read_symbols(background_file, background_column))
+} else {
+  character(0)
+}
+if (use_background && !length(background_symbols)) {
+  stop("El archivo de universo no contiene genes.")
+}
+
+cat("Entradas originales:", length(raw_genes), "\n")
+cat("Símbolos únicos no vacíos:", length(gene_symbols), "\n")
+head(gene_symbols)
+```
+
+### Carpeta de resultados
+
+Se crea una carpeta independiente para no sobrescribir corridas anteriores y se guardan los genes limpios.
+
+```{r output-directory}
+run_name <- paste(analysis_name, "GO", ontology,
+                  format(Sys.time(), "%Y%m%d_%H%M%S"), sep = "_")
+output_dir <- file.path(output_root, run_name)
+# Evita sobrescribir corridas si se generan en el mismo segundo.
+i <- 1L
+while (dir.exists(output_dir)) {
+  output_dir <- file.path(output_root, paste0(run_name, "_", i))
+  i <- i + 1L
+}
+dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
+if (!dir.exists(output_dir)) stop("No se pudo crear la carpeta de salida.")
+write.csv(data.frame(gene = gene_symbols),
+          file.path(output_dir, "input_genes.csv"), row.names = FALSE)
+if (use_background) {
+  write.csv(data.frame(gene = background_symbols),
+            file.path(output_dir, "input_background.csv"), row.names = FALSE)
+}
+cat("Resultados:", output_dir, "\n")
+```
+
+## 2. Convertir los identificadores
+
+Transformamos símbolos en Entrez IDs con las anotaciones humanas. Guardamos la correspondencia y excluimos símbolos sin mapeo o ambiguos. Si usas un universo personalizado, todos los Entrez IDs de interés deben pertenecer a ese universo.
+
+```{r mapping}
+# Buscar ambos conjuntos con la misma base de anotaciones.
+all_symbols <- unique(c(gene_symbols, background_symbols))
+valid_symbols <- intersect(all_symbols,
+                           AnnotationDbi::keys(org.Hs.eg.db, keytype = "SYMBOL"))
+
+if (!length(valid_symbols)) {
+  mapping <- data.frame(SYMBOL = character(), ENTREZID = character())
+} else {
+  mapping <- AnnotationDbi::select(org.Hs.eg.db,
+                                   keys = valid_symbols,
+                                   columns = "ENTREZID",
+                                   keytype = "SYMBOL")
+  mapping <- unique(mapping[!is.na(mapping$ENTREZID), ])
+}
+
+# Identificar mapeos uno a uno y conservar el diagnóstico de todos los símbolos.
+map_counts <- table(mapping$SYMBOL)
+report <- merge(data.frame(SYMBOL = all_symbols), mapping,
+                by = "SYMBOL", all.x = TRUE, sort = FALSE)
+report$status <- ifelse(is.na(report$ENTREZID), "unmapped",
+                        ifelse(as.integer(map_counts[report$SYMBOL]) > 1,
+                               "ambiguous", "mapped"))
+
+gene_report <- report[report$SYMBOL %in% gene_symbols, ]
+write.csv(gene_report, file.path(output_dir, "gene_id_mapping.csv"),
+          row.names = FALSE)
+
+# Conservar únicamente identificadores válidos y no ambiguos.
+gene_ids <- unique(gene_report$ENTREZID[gene_report$status == "mapped"])
+
+knitr::kable(as.data.frame(table(unique(gene_report[c("SYMBOL", "status")])$status)),
+             col.names = c("Estado", "Número de símbolos"))
+```
+
+```{r background-mapping}
+universe_ids <- NULL
+if (use_background) {
+  background_report <- report[report$SYMBOL %in% background_symbols, ]
+  write.csv(background_report, file.path(output_dir, "background_id_mapping.csv"),
+            row.names = FALSE)
+  universe_ids <- unique(background_report$ENTREZID[background_report$status == "mapped"])
+  if (!length(universe_ids)) stop("Ningún gen del universo se pudo mapear.")
+  outside <- setdiff(gene_ids, universe_ids)
+  if (length(outside)) {
+    write.csv(gene_report[gene_report$ENTREZID %in% outside, ],
+              file.path(output_dir, "genes_outside_background.csv"), row.names = FALSE)
+    stop("Hay genes de interés fuera del universo. Revisa genes_outside_background.csv y corrige el universo o la lista antes de continuar.")
+  }
+  cat("Entrez IDs únicos del universo:", length(universe_ids), "\n")
+} else {
+  cat("Universo: anotaciones GO por defecto. Interpretar como referencia general.\n")
+}
+
+cat("Entrez IDs únicos de interés:", length(gene_ids), "\n")
+if (!length(gene_ids)) stop("No hay genes con mapeo Entrez no ambiguo.")
+if (length(gene_ids) < 10) {
+  warning("La lista es pequeña; ORA puede tener poca potencia estadística.")
+}
+```
+
+Revisa `gene_id_mapping.csv` si hay pérdidas; un identificador Entrez válido no garantiza que el gen tenga anotación en la ontología analizada.
+
+## 3. Ejecutar ORA
+
+`enrichGO()` realiza el análisis de sobrerrepresentación con corrección BH. Se guardan los resultados originales antes de intentar cualquier visualización.
+
+```{r ora, results="hide"}
+ora <- enrichGO(gene = gene_ids,
+                OrgDb = org.Hs.eg.db,
+                keyType = "ENTREZID",
+                ont = ontology,
+                universe = universe_ids,
+                pAdjustMethod = "BH",
+                pvalueCutoff = fdr_cutoff,
+                qvalueCutoff = qvalue_cutoff,
+                minGSSize = min_gs_size,
+                maxGSSize = max_gs_size,
+                readable = TRUE)
+
+# En algunos casos enrichGO() devuelve NULL si no hay genes anotados.
+ora_table <- if (is.null(ora)) data.frame() else as.data.frame(ora)
+if (!ncol(ora_table)) {
+  ora_table <- data.frame(ID = character(), Description = character(),
+                          GeneRatio = character(), BgRatio = character(),
+                          pvalue = numeric(), p.adjust = numeric(),
+                          qvalue = numeric(), geneID = character(), Count = integer())
+}
+
+write.csv(ora_table, file.path(output_dir, "ora_results.csv"), row.names = FALSE)
+saveRDS(ora, file.path(output_dir, "ora_object.rds"))
+if (!is.null(ora)) {
+  write.csv(data.frame(ENTREZID = ora@universe),
+            file.path(output_dir, "effective_universe.csv"), row.names = FALSE)
+}
+cat("Términos significativos:", nrow(ora_table), "\n")
+if (!nrow(ora_table)) {
+  cat("No se encontraron términos significativos con los parámetros seleccionados.\n")
+} else {
+  head(ora_table)
+}
+```
+
+## 4. Reducir redundancia de términos
+
+`simplify()` selecciona términos representativos según similitud semántica de Wang. No recalcula los p-values. El objeto original `ora` queda intacto, y `ora_plot` se utiliza para las figuras. Si la simplificación falla, se conserva el resultado original.
+
+```{r simplify-go}
+ora_plot <- ora
+simplification_status <- "not requested or fewer than 2 terms"
+if (reduce_redundancy && nrow(ora_table) > 1) {
+  simplified <- tryCatch(
+    simplify(ora, cutoff = similarity_cutoff, by = "p.adjust",
+             select_fun = min, measure = "Wang"),
+    error = function(e) {
+      warning("No se pudo simplificar; se conservan los términos originales: ",
+              conditionMessage(e))
+      NULL
+    }
+  )
+  if (is.null(simplified)) {
+    simplification_status <- "failed; using original"
+  } else {
+    ora_plot <- simplified
+    simplification_status <- "applied"
+  }
+}
+
+plot_table <- if (is.null(ora_plot)) ora_table else as.data.frame(ora_plot)
+if (!ncol(plot_table)) plot_table <- ora_table
+write.csv(plot_table, file.path(output_dir, "ora_results_for_plots.csv"),
+          row.names = FALSE)
+saveRDS(ora_plot, file.path(output_dir, "ora_object_for_plots.rds"))
+cat("Términos antes:", nrow(ora_table), "\n")
+cat("Términos para gráficos:", nrow(plot_table), "\n")
+```
+
+## Resumen de resultados {#resumen-resultados}
+
+Este resumen utiliza los datos reales de tu corrida. El número de símbolos mapeados y el número de Entrez IDs pueden diferir; los denominadores efectivos de la prueba están en `GeneRatio` y `BgRatio`.
+
+```{r results-summary, echo=FALSE, results="asis"}
+print(knitr::kable(data.frame(
+  Indicador = c("Símbolos de entrada limpios", "Entrez IDs únicos mapeados",
+                "Genes en el universo efectivo", "Términos significativos",
+                "Términos para figuras"),
+  Valor = c(length(gene_symbols), length(gene_ids),
+            if (is.null(ora)) NA_integer_ else length(ora@universe),
+            nrow(ora_table), nrow(plot_table)))))
+cat("\n\nCarpeta de resultados: `", output_dir, "`\n\n", sep = "")
+if (nrow(ora_table) > 0) {
+  top <- ora_table[order(ora_table$p.adjust), ]
+  print(knitr::kable(head(top[c("ID", "Description", "GeneRatio", "Count", "p.adjust")], 10),
+                     digits = 6, caption = "Hasta 10 términos originales con menor p.adjust"))
+} else {
+  cat("No se encontraron términos que superaran los filtros seleccionados.\n\n")
+}
+```
+
+Consulta `ora_results.csv` para la tabla completa de términos significativos antes de simplificar y `ora_results_for_plots.csv` para los términos usados en las figuras. La tabla no contiene todos los términos evaluados, sino los que superaron los filtros del objeto. Para aprender a interpretar sus columnas, consulta la [guía de métricas](#metricas).
+
+## Figuras de tu análisis {#figuras-resultados}
+
+Las siguientes figuras se calculan con tus datos. Se guardan en PNG (300 dpi) y SVG vectorial. La nube utiliza el resultado original; las demás figuras utilizan `ora_plot`. El código limita automáticamente el número de términos disponibles. El registro `visualization_log.txt` identifica fallos u omisiones.
+
+```{r plot-helpers}
+n_terms <- nrow(plot_table)
+if (n_terms == 0) message("No hay términos disponibles para las figuras de ORA.")
+plot_log <- file.path(output_dir, "visualization_log.txt")
+writeLines(c(paste("Términos disponibles:", n_terms),
+             paste("Simplificación:", simplification_status)), plot_log)
+
+safe_plot <- function(label, expr) {
+  tryCatch(expr, error = function(e) {
+    msg <- paste(label, ":", conditionMessage(e))
+    cat(msg, "\n", file = plot_log, append = TRUE)
+    message(msg)
+    NULL
+  })
+}
+
+save_plot <- function(p, name, width = 9, height = 12) {
+  if (is.null(p)) return(invisible(NULL))
+  safe_plot(paste(name, "PNG"),
+            ggsave(file.path(output_dir, paste0(name, ".png")),
+                   p, width = width, height = height, dpi = 300))
+  safe_plot(paste(name, "SVG"),
+            ggsave(file.path(output_dir, paste0(name, ".svg")),
+                   p, device = svglite::svglite, width = width, height = height))
+  safe_plot(paste(name, "visualización"), print(p))
+}
+```
+
+### Wordcloud
+
+Tamaño = número de genes asociados al término. Los colores son decorativos.
+
+```{r wordcloud, fig.width=8, fig.height=8}
+if (nrow(ora_table) > 0) {
+  wcdf <- data.frame(term = ora_table$Description, freq = ora_table$Count)
+  plot_wordcloud <- function() {
+    set.seed(random_seed)
+    wordcloud::wordcloud(words = wcdf$term, freq = wcdf$freq,
+                         scale = c(2, .3), min.freq = 1, max.words = 100,
+                         colors = RColorBrewer::brewer.pal(8, "Dark2"))
+  }
+  safe_plot("Wordcloud PNG", {
+    png(file.path(output_dir, "wordcloud.png"), width = 2400, height = 2400, res = 300)
+    tryCatch(plot_wordcloud(), finally = dev.off())
+  })
+  safe_plot("Wordcloud SVG", {
+    svglite::svglite(file.path(output_dir, "wordcloud.svg"), width = 8, height = 8)
+    tryCatch(plot_wordcloud(), finally = dev.off())
+  })
+  safe_plot("Wordcloud visualización", plot_wordcloud())
+}
+```
+
+### Dotplot
+
+Eje X = GeneRatio; tamaño = Count; color = p.adjust.
+
+```{r dotplot, fig.width=9, fig.height=7}
+if (n_terms > 0) {
+  p_dot <- safe_plot("Dotplot", {
+    dotplot(ora_plot, showCategory = min(show_category, n_terms),
+            x = "GeneRatio", color = "p.adjust") +
+      scale_fill_viridis_c(option = palette_dot,
+                           guide = guide_colorbar(reverse = TRUE)) +
+      labs(title = paste("GO", ontology, "- ORA")) + theme_bw(base_size = 11)
+  })
+  save_plot(p_dot, "dotplot")
+}
+```
+
+### Barplot
+
+Longitud = Count; color = p.adjust.
+
+```{r barplot, fig.width=9, fig.height=7}
+if (n_terms > 0) {
+  p_bar <- safe_plot("Barplot", {
+    barplot(ora_plot, showCategory = min(show_category, n_terms),
+            x = "Count", color = "p.adjust") +
+      scale_fill_viridis_c(option = palette_bar,
+                           guide = guide_colorbar(reverse = TRUE)) +
+      labs(title = paste("GO", ontology, "- ORA")) + theme_bw(base_size = 11)
+  })
+  save_plot(p_bar, "barplot")
+}
+```
+
+### Cnetplot
+
+Red de pertenencia gen-término, no red de interacción proteína-proteína.
+
+```{r cnetplot, fig.width=10, fig.height=9}
+if (show_network && n_terms > 0) {
+  set.seed(random_seed)
+  p_net <- safe_plot("Cnetplot", cnetplot(ora_plot,
+                     showCategory = min(network_categories, n_terms)))
+  save_plot(p_net, "cnetplot", width = 10, height = 9)
+}
+```
+
+### Heatplot
+
+Matriz de pertenencia gen-término; no representa valores de expresión.
+
+```{r heatplot, fig.width=10, fig.height=7}
+if (n_terms > 0) {
+  p_heat <- safe_plot("Heatplot", heatplot(ora_plot,
+                      showCategory = min(heat_categories, n_terms)))
+  save_plot(p_heat, "heatplot", width = 12, height = 8)
+}
+```
+
+### Similitud de términos
+
+La matriz de Jaccard se calcula una sola vez para el árbol y el mapa. Se omite si no existen al menos dos términos disponibles.
+
+```{r term-similarity}
+p_sim <- NULL
+n_tree <- min(tree_categories, n_terms)
+n_emap <- min(emap_categories, n_terms)
+if (n_terms >= 2 && max(n_tree, n_emap) >= 2) {
+  p_sim <- safe_plot("Similitud Jaccard", pairwise_termsim(
+    ora_plot, method = "JC", showCategory = max(n_tree, n_emap)))
+  if (!is.null(p_sim)) {
+    safe_plot("Exportar matriz Jaccard",
+              write.csv(p_sim@termsim, file.path(output_dir, "term_similarity_JC.csv")))
+  }
+} else {
+  cat("Similitud omitida: menos de dos términos solicitados/disponibles.\n",
+      file = plot_log, append = TRUE)
+}
+```
+
+### Treeplot
+
+Agrupamiento jerárquico de términos. El número de grupos se adapta al número de términos disponibles, con un máximo de cinco por defecto.
+
+```{r treeplot, fig.width=10, fig.height=8}
+if (!is.null(p_sim) && n_tree >= 2) {
+  n_clusters <- min(max_clusters, max(1, floor(n_tree / 2)))
+  cat("Treeplot: ", n_tree, " términos; ", n_clusters, " grupos.\n",
+      file = plot_log, append = TRUE)
+  p_tree <- safe_plot("Treeplot", treeplot(p_sim, showCategory = n_tree,
+                                          nCluster = n_clusters))
+  # La paleta es opcional: si falla, conservar la figura original.
+  if (!is.null(p_tree)) {
+    p_tree_color <- safe_plot("Treeplot paleta", p_tree + scale_color_viridis_c(
+      option = palette_network, direction = -1, guide = guide_colorbar(reverse = TRUE)))
+    if (!is.null(p_tree_color)) p_tree <- p_tree_color
+  }
+  save_plot(p_tree, "treeplot", width = 12, height = 10)
+} else {
+  cat("Treeplot omitido: similitud no disponible o términos insuficientes.\n",
+      file = plot_log, append = TRUE)
+}
+```
+
+### Enrichment map
+
+Red de similitud entre términos: las aristas representan genes compartidos en relación con su unión.
+
+```{r emapplot, fig.width=10, fig.height=8}
+if (!is.null(p_sim) && n_emap >= 2) {
+  set.seed(random_seed)
+  p_emap <- safe_plot("Enrichment map", emapplot(p_sim,
+                      showCategory = n_emap, min_edge = min_edge))
+  if (!is.null(p_emap)) {
+    p_emap_color <- safe_plot("Enrichment map paleta", p_emap + scale_color_viridis_c(
+      option = palette_network, direction = -1, guide = guide_colorbar(reverse = TRUE)))
+    if (!is.null(p_emap_color)) p_emap <- p_emap_color
+  }
+  save_plot(p_emap, "emapplot", width = 12, height = 10)
+} else {
+  cat("Enrichment map omitido: similitud no disponible o términos insuficientes.\n",
+      file = plot_log, append = TRUE)
+}
+```
+
+## Auditoría de estadísticas (automática)
+
+Se reconstruyen las métricas a partir de los denominadores reportados por el ORA. No se modifican los resultados ni se vuelven a ajustar los p-values. Si no hay términos, esta tabla se omite. En la Ruta 2 se explican todas las fórmulas.
+
+```{r statistics-audit}
+if (nrow(ora_table) > 0) {
+  audit <- ora_table
+  audit$k <- as.numeric(sub("/.*", "", audit$GeneRatio))
+  audit$n <- as.numeric(sub(".*/", "", audit$GeneRatio))
+  audit$K <- as.numeric(sub("/.*", "", audit$BgRatio))
+  audit$N <- as.numeric(sub(".*/", "", audit$BgRatio))
+  audit$Expected <- audit$n * audit$K / audit$N
+  audit$RichFactor_calculated <- audit$k / audit$K
+  audit$FoldEnrichment_calculated <- audit$k / audit$Expected
+  audit$SD <- sqrt(audit$n * (audit$K/audit$N) * (1-audit$K/audit$N) *
+                     (audit$N-audit$n)/(audit$N-1))
+  audit$zScore_calculated <- ifelse(audit$SD > 0,
+                                    (audit$k-audit$Expected)/audit$SD, NA_real_)
+  audit$pvalue_calculated <- phyper(audit$k-1, audit$K, audit$N-audit$K,
+                                    audit$n, lower.tail=FALSE)
+  write.csv(audit, file.path(output_dir,"ora_statistics_audit.csv"), row.names=FALSE)
+  print(all.equal(audit$pvalue, audit$pvalue_calculated))
+  knitr::kable(head(audit[c("Description","k","n","K","N","Expected",
+                            "FoldEnrichment_calculated","pvalue_calculated")]), digits=6)
+}
+```
+
+## Archivos y reproducibilidad {#salidas}
+
+```{r reproducibility}
+parameters <- list(
+  analysis_name = analysis_name,
+  run_date = as.character(Sys.time()),
+  gene_source = if (nzchar(gene_file)) gene_file else "manual_genes",
+  gene_column = gene_column,
+  background_source = if (use_background) background_file else "GO default",
+  background_column = background_column,
+  ontology = ontology,
+  fdr_cutoff = fdr_cutoff,
+  p_adjust_method = "BH",
+  qvalue_cutoff = qvalue_cutoff,
+  min_gs_size = min_gs_size,
+  max_gs_size = max_gs_size,
+  reduce_redundancy = reduce_redundancy,
+  similarity_cutoff = similarity_cutoff,
+  similarity_measure = "Wang",
+  simplification_status = simplification_status,
+  show_category = show_category,
+  show_network = show_network,
+  network_categories = network_categories,
+  heat_categories = heat_categories,
+  tree_categories = tree_categories,
+  emap_categories = emap_categories,
+  max_clusters = max_clusters,
+  min_edge = min_edge,
+  palette_dot = palette_dot,
+  palette_bar = palette_bar,
+  palette_network = palette_network,
+  random_seed = random_seed,
+  mapping_policy = "exclude ambiguous symbols",
+  n_effective_universe = if (is.null(ora)) NA_integer_ else length(ora@universe),
+  n_input_rows = length(raw_genes),
+  n_input_symbols = length(gene_symbols),
+  n_mapped_entrez = length(gene_ids),
+  n_background_entrez = if (use_background) length(universe_ids) else NA_integer_,
+  n_significant_terms = nrow(ora_table),
+  n_terms_for_plots = nrow(plot_table)
+)
+
+write.csv(data.frame(parameter = names(parameters),
+                     value = vapply(parameters, as.character, character(1))),
+          file.path(output_dir, "parameters.csv"), row.names = FALSE)
+writeLines(capture.output(sessionInfo()), file.path(output_dir, "sessionInfo.txt"))
+writeLines(capture.output(AnnotationDbi::metadata(org.Hs.eg.db)),
+           file.path(output_dir, "annotation_metadata.txt"))
+
+cat("Archivos generados en:", output_dir, "\n")
+list.files(output_dir)
+```
+
+## Organización de las salidas
+
+- `input_genes.csv` y `input_background.csv` (si se proporcionó): símbolos únicos y limpios.
+- `gene_id_mapping.csv` y `background_id_mapping.csv` (si aplica): auditoría de identificadores.
+- `ora_results.csv`: resultados significativos antes de reducir redundancia.
+- `ora_results_for_plots.csv`: resultados utilizados para visualizar.
+- `ora_object.rds` y `ora_object_for_plots.rds`: objetos R reutilizables, incluso si no hay resultados.
+- `wordcloud`, `dotplot`, `barplot`, `cnetplot`, `heatplot`, `treeplot`, `emapplot`: gráficos PNG y SVG cuando corresponde.
+- `effective_universe.csv`: IDs del universo efectivo cuando existe objeto ORA.
+- `ora_statistics_audit.csv`: reconstrucción de métricas para los términos significativos, si existen.
+- `parameters.csv`, `sessionInfo.txt`, `annotation_metadata.txt`: parámetros, versiones y datos de anotación.
+- `visualization_log.txt`: errores y omisiones de gráficos; `term_similarity_JC.csv`: matriz de similitud cuando se pudo calcular.
+
+**Fin del análisis rápido.** Tus resultados ya están guardados. Para analizar otra lista, modifica el nombre y el CSV en [Configuración básica](#configuracion-basica) y vuelve a pulsar Knit. Si deseas comprender el método o interpretar una figura, continúa con la Ruta 2.
+
+# Ruta 2 — Guía de estudio
+
+La lectura de esta parte es opcional para ejecutar el análisis. Los esquemas y ejemplos son didácticos y no deben confundirse con las figuras experimentales de la Ruta 1.
+
+## ¿Qué pregunta responde ORA?
+
+Este tutorial permite realizar un análisis de sobrerrepresentación (*Over-Representation Analysis*, ORA) de una lista de genes humanos mediante `clusterProfiler` y Gene Ontology (GO). No requiere valores de expresión, log2 fold change, p-values individuales ni una lista ordenada de genes.
+
+**Pregunta biológica:** ¿qué funciones o procesos están representados en mi lista de genes con una frecuencia mayor a la esperada según un universo de referencia?
+
+Puede utilizarse con genes seleccionados de RNA-seq, WES, proteómica, marcadores celulares, comunidades de redes o listas de candidatos. El criterio de selección debe definirse antes del análisis y documentarse. ORA no evalúa si un proceso está activado o inhibido ni demuestra causalidad.
+
+## Mapa del análisis
+
+Cada paso transforma una entrada en una salida verificable. Las tablas se guardan antes de intentar las figuras, para no perder el análisis si un gráfico falla.
+
+```{r diagram-workflow, echo=FALSE, fig.width=9, fig.height=3.5}
+local({
+  par(mar = c(0, 0, 0, 0))
+  plot.new(); plot.window(xlim = c(0, 10), ylim = c(0, 4))
+  x <- c(1.2, 3.7, 6.3, 8.8, 8.8, 6.3, 3.7, 1.2)
+  y <- c(3, 3, 3, 3, 1, 1, 1, 1)
+  labs <- c("1. CSV\ngene", "2. Limpieza\nsímbolos", "3. Mapeo\nEntrez ID", "4. ORA\nenrichGO()",
+            "5. Tabla original\nCSV + RDS", "6. simplify()\nWang", "7. Figuras\nPNG + SVG", "8. Registro\ny revisión")
+  for (i in seq_along(x)) {
+    rect(x[i] - 1.05, y[i] - .55, x[i] + 1.05, y[i] + .55,
+         col = if (i <= 3) "#E3F0F4" else if (i <= 6) "#E9E4F4" else "#E0F0E8", border = "#536575")
+    text(x[i], y[i], labs[i], cex = .85)
+  }
+  for (i in 1:3) arrows(x[i]+1.05, y[i], x[i+1]-1.05, y[i+1], length=.07)
+  arrows(x[4], 2.45, x[5], 1.55, length=.07)
+  for (i in 5:7) arrows(x[i]-1.05, y[i], x[i+1]+1.05, y[i+1], length=.07)
+})
+```
+
+## Fundamento estadístico
+
+GO es un vocabulario jerárquico de funciones biológicas. Sus tres ontologías son:
+
+- **BP (Biological Process):** procesos como reparación del DNA o respuesta inmune.
+- **MF (Molecular Function):** actividades moleculares, por ejemplo unión a ATP.
+- **CC (Cellular Component):** localización o complejos celulares, por ejemplo ribosoma.
+
+GO no es una lista plana de rutas: es un grafo dirigido acíclico (DAG) en el que un término puede tener varios padres. Las anotaciones vinculan genes o productos génicos con términos; las relaciones apropiadas permiten propagar anotaciones hacia ancestros. Por ello un mismo gen puede contribuir a múltiples términos, y los resultados no son independientes. Una ontología describe conceptos, mientras que una anotación conecta un gen con un concepto y evidencia. Este tutorial analiza GO, no KEGG ni Reactome.
+
+ORA utiliza una prueba hipergeométrica de cola superior. Para un término GO:
+
+| Símbolo | Significado |
+|:--|:--|
+| N | Número de genes del universo efectivo |
+| K | Genes del universo anotados al término |
+| n | Número de genes de la lista de interés en el universo efectivo |
+| k | Genes de interés anotados al término |
+
+La hipótesis nula es que la lista no está enriquecida para el término, es decir, su solapamiento es compatible con una selección aleatoria de n genes del universo. Se calcula la probabilidad de observar k o más genes del término. El solapamiento esperado es n × K/N.
+
+$$P(X\geq k)=\sum_{i=k}^{\min(K,n)}\frac{\binom{K}{i}\binom{N-K}{n-i}}{\binom{N}{n}}$$
+
+Como se evalúan muchos términos simultáneamente, ajustamos los p-values mediante Benjamini–Hochberg (BH), que controla la tasa de falsos descubrimientos (FDR) bajo las condiciones del procedimiento. Un p-value pequeño no mide la magnitud del efecto ni implica actividad biológica.
+
+Ejemplo ilustrativo (no corresponde a datos reales): de 10 000 genes del universo, 200 están anotados a un proceso; de una lista de 100 genes, 12 pertenecen a dicho proceso.
+
+```{r example-statistics}
+N <- 10000
+K <- 200
+n <- 100
+k <- 12
+
+expected <- n * K / N
+fold_enrichment <- (k / n) / (K / N)
+p_value <- phyper(k - 1, K, N - K, n, lower.tail = FALSE)
+
+c(expected = expected, fold_enrichment = fold_enrichment, p_value = p_value)
+```
+
+Se esperaban 2 genes y se observaron 12 (6 veces lo esperado). El p-value de este ejemplo no está ajustado por múltiples pruebas.
+
+### ¿Qué representan los cuatro parámetros?
+
+```{r diagram-sets, echo=FALSE, fig.width=8, fig.height=4.5}
+local({
+  par(mar = c(0,0,0,0))
+  plot.new(); plot.window(xlim=c(0,10), ylim=c(0,6), asp=1)
+  rect(.3,.3,9.7,5.7,col="#F1F4F5",border="#687D87")
+  symbols(c(3.7,6.3), c(3,3), circles=c(2,2), inches=FALSE,
+          add=TRUE, bg=c(adjustcolor("#16849C",.25),adjustcolor("#D69A3B",.30)), fg=c("#16849C","#B37A20"))
+  text(5,5.35,"Universo efectivo: N = 10 000",font=2)
+  text(3.1,4.05,"Lista: n = 100"); text(6.9,4.05,"Término: K = 200")
+  text(3.1,2.8,"88",cex=1.5); text(5,2.8,"12",cex=1.5,font=2); text(6.9,2.8,"188",cex=1.5)
+  text(5,2.3,"k",font=2); text(5,.65,"9 712 genes fuera de ambos conjuntos")
+})
+```
+
+*Figura didáctica. Las áreas no son proporcionales a los tamaños.* El término y la lista están dentro del universo efectivo. La intersección contiene k genes. Bajo la hipótesis nula, cada selección de n genes distintos es igualmente probable (muestreo sin reemplazo); no se presupone que los genes sean independientes en términos biológicos.
+
+### ¿Por qué la cola superior?
+
+`phyper(q, m, n, k, lower.tail = FALSE)` devuelve P(X > q): los nombres internos de los argumentos de R no coinciden con nuestros símbolos. Pasamos `k - 1` para incluir el solapamiento observado, `K` como número de éxitos posibles, `N-K` como número de no éxitos y `n` como tamaño de la muestra. La suma incluye 12, 13 y todos los valores mayores posibles. `dhyper()` da la probabilidad de un valor exacto, no acumulada.
+
+```{r diagram-hypergeom, echo=FALSE, fig.width=8, fig.height=4}
+local({
+  x <- 0:16
+  prob <- dhyper(x, K, N-K, n)
+  par(mar=c(4,4.5,2,1))
+  mids <- graphics::barplot(prob, names.arg=x, col=ifelse(x>=k,"#C65D4B","#23859A"),
+                  border=NA, xlab="Genes del término en la muestra", ylab="Probabilidad bajo H0",
+                  main="Distribución hipergeométrica", ylim=c(0,max(prob)*1.20))
+  abline(v=mids[expected+1],lty=2,col="#23859A")
+  arrows(mids[k+1],max(prob)*.33,mids[k+1],max(prob)*.025,length=.08,col="#C65D4B")
+  text(mids[k+1],max(prob)*.39,"Observado: 12",col="#A34838",cex=.9)
+})
+```
+
+La cola es tan pequeña que casi no se ve en escala lineal. El p-value no es la probabilidad de que la hipótesis nula sea verdadera; es una probabilidad calculada suponiendo el modelo nulo.
+
+### El universo de referencia cambia la pregunta {#universo}
+
+El background experimental contiene genes que podían ser seleccionados por el procedimiento que generó la lista. El universo efectivo es la parte que el motor reconoce y considera para GO. Si no se especifica un background, se usan las anotaciones de la ontología como referencia general (no todos los genes del genoma).
+
+| Origen de la lista | Universo experimental sugerido |
+|:--|:--|
+| RNA-seq diferencial | Genes elegibles para el criterio de selección (por ejemplo, genes con padj no NA en DESeq2 si se seleccionó por padj). |
+| WES | Genes con regiones analizables para las variantes buscadas; depende de cobertura, calidad y filtros. |
+| Xenium / panel dirigido | Genes evaluables del panel, no todo el genoma. |
+| Comunidad de una red | Genes de la red si se pregunta qué caracteriza a esa comunidad respecto a la red. |
+
+Un background no debe ser simplemente la lista de interés. En WES, si la pregunta es comparar variantes patogénicas contra todas las variantes detectadas, el conjunto elegible cambia. Además, longitud génica, cobertura y tasas de mutación pueden sesgar la selección incluso con un universo apropiado.
+
+```{r example-universe}
+# Mismos K, n y k; solo cambia N (ejemplo hipotético).
+universe_example <- data.frame(N = c(10000, 2000))
+universe_example$Expected <- n * K / universe_example$N
+universe_example$Observed <- k
+universe_example$FoldEnrichment <- k / universe_example$Expected
+universe_example$pvalue <- phyper(k-1,K,universe_example$N-K,n,lower.tail=FALSE)
+knitr::kable(universe_example, digits=7)
+```
+
+```{r diagram-background, echo=FALSE, fig.width=7, fig.height=4}
+local({
+  par(mar=c(4,4,2,1))
+  graphics::barplot(rbind(universe_example$Expected, universe_example$Observed), beside=TRUE,
+          names.arg=c("N = 10 000","N = 2 000"), col=c("#96A6AD","#16849C"),
+          border=NA, ylim=c(0,15), ylab="Genes", legend.text=c("Esperados","Observados"),
+          args.legend=list(x="top",horiz=TRUE,bty="n",cex=.85))
+})
+```
+
+### Pruebas múltiples: p-value, BH y q-value
+
+Cada término elegible constituye una hipótesis. Si 1 000 hipótesis nulas fueran verdaderas y los p-values fueran uniformes, un umbral nominal de 0.05 produciría en promedio 50 falsos positivos (en pruebas discretas válidas puede ser menos). BH ordena los p-values y controla la proporción esperada de falsos descubrimientos entre los rechazados, bajo sus condiciones de validez. No significa que cada resultado tenga 5 % de probabilidad de ser falso.
+
+```{r example-bh}
+p_example <- c(.001,.009,.020,.040,.100,.200)
+knitr::kable(data.frame(Termino=LETTERS[1:6], pvalue=p_example,
+                        BH=p.adjust(p_example,method="BH")),digits=3)
+```
+
+```{r diagram-bh, echo=FALSE, fig.width=7, fig.height=4}
+local({
+  par(mar=c(4,4,2,1))
+  graphics::barplot(rbind(p_example,p.adjust(p_example,"BH")),beside=TRUE,
+          names.arg=LETTERS[1:6],col=c("#16849C","#D69A3B"),border=NA,
+          ylim=c(0,.25),ylab="p-value",xlab="Hipótesis",
+          legend.text=c("Nominal","BH"),args.legend=list(x="topleft",bty="n"))
+  abline(h=.05,lty=2,col="#A34838")
+})
+```
+
+El q-value de Storey también se relaciona con FDR; su cálculo suele estimar la proporción de hipótesis nulas verdaderas. No es una corrección aplicada sobre `p.adjust`. Puede no estar disponible según el motor y los datos. Conservamos los dos umbrales de 0.05 del script personal; `qvalue_cutoff <- 1` permite no imponer un filtro adicional restrictivo cuando existe q-value. Nunca recalcules BH solo sobre las filas significativas exportadas.
+
+## Qué hace cada bloque de código
+
+### Paqueterías
+
+`clusterProfiler` ejecuta ORA; `org.Hs.eg.db` contiene anotaciones de genes humanos; `AnnotationDbi` consulta y convierte identificadores; `GOSemSim` aporta la similitud semántica usada por `simplify()`; `enrichplot` y `ggplot2` permiten visualizar y exportar resultados. `svglite` genera SVG, `wordcloud` dibuja la nube y `RColorBrewer` / `viridisLite` aportan paletas. No necesitamos `pathview`, `biomaRt` ni `pheatmap` para este flujo de GO.
+
+### Identificadores y anotación
+
+Los símbolos HGNC son fáciles de leer; los identificadores Entrez Gene permiten utilizar una referencia consistente para la prueba. `enrichGO()` también acepta `SYMBOL` directamente, pero conservamos la conversión del script original para poder auditar qué genes entraron al análisis.
+
+Usamos `AnnotationDbi::select()` para obtener la correspondencia completa, equivalente en propósito a `bitr()`. En este tutorial, un símbolo que se asocia a más de un Entrez ID se marca como ambiguo y se excluye hasta que el usuario lo resuelva. Se reportan también los símbolos no encontrados. Distintos símbolos que correspondan al mismo Entrez ID se cuentan una sola vez.
+
+Revisa `gene_id_mapping.csv` si hay pérdidas. Un símbolo no encontrado puede ser un alias antiguo, un error tipográfico o un identificador de otro tipo. Consulta HGNC/NCBI antes de corregirlo. Un ID reconocido no garantiza anotación en la ontología seleccionada; `GeneRatio` y `BgRatio` reflejan los denominadores efectivos utilizados por el análisis.
+
+### Argumentos de enrichGO()
+
+`enrichGO()` realiza la prueba para los términos GO elegibles.
+
+| Argumento | Función |
+|:--|:--|
+| `gene` | Entrez IDs únicos de interés |
+| `OrgDb` | Base de anotación humana |
+| `keyType` | Tipo de identificador |
+| `ont` | Ontología GO elegida |
+| `universe` | Genes de referencia; NULL para usar la anotación por defecto |
+| `pAdjustMethod` | Método de ajuste por múltiples pruebas (BH) |
+| `pvalueCutoff` | Umbral aplicado a p-value nominal y ajustado por clusterProfiler |
+| `qvalueCutoff` | Umbral adicional sobre q-value cuando está disponible; 0.05 por defecto en este tutorial |
+| `minGSSize`, `maxGSSize` | Tamaños permitidos de los conjuntos en el universo; no son límites de tamaño para la lista de entrada |
+| `readable` | Convierte los Entrez IDs de los resultados a símbolos legibles |
+
+## Interpretación de la tabla {#metricas}
+
+| Columna | Interpretación |
+|:--|:--|
+| `ID` | Identificador GO |
+| `Description` | Nombre del término |
+| `GeneRatio` | k/n: fracción de genes de interés anotados al término |
+| `BgRatio` | K/N: fracción del universo efectivo anotada al término |
+| `Count` | k: número de genes de interés asociados al término |
+| `pvalue` | p-value nominal de la prueba hipergeométrica |
+| `p.adjust` | p-value ajustado mediante BH, criterio principal de este tutorial |
+| `qvalue` | Estimación alternativa relacionada con FDR; puede faltar |
+| `geneID` | Genes de interés que sustentan el término |
+
+Según la versión del paquete también pueden aparecer `RichFactor`, `FoldEnrichment` y `zScore`. Con el ejemplo N=10 000, K=200, n=100, k=12:
+
+| Métrica | Fórmula | Ejemplo | Interpretación |
+|:--|:--|:--|:--|
+| Count | k | 12 | Genes que sustentan el término |
+| GeneRatio | k/n | 12 % | Fracción de la lista efectiva |
+| BgRatio | K/N | 2 % | Frecuencia de referencia |
+| RichFactor | k/K | 6 % | Fracción de los genes del término recuperada |
+| Expected | nK/N | 2 | Solapamiento medio bajo H0 |
+| FoldEnrichment | k/Expected | 6 | Veces lo esperado; no es fold change |
+| zScore | (k-Expected)/SD | ≈7.18 | Desviaciones estándar respecto a H0 |
+
+La desviación estándar hipergeométrica es $\sqrt{n(K/N)(1-K/N)(N-n)/(N-1)}$. No se debe usar el zScore como medida de activación ni reemplazar el p-value exacto por una aproximación normal.
+
+```{r diagram-metrics, echo=FALSE, fig.width=8, fig.height=4}
+local({
+  par(mfrow=c(1,2),mar=c(4,4,2,1))
+  graphics::barplot(c(35,10),names.arg=c("A","B"),col="#16849C",border=NA,ylab="Count",main="Genes asociados",ylim=c(0,40))
+  graphics::barplot(c(1.75,20),names.arg=c("A","B"),col="#D69A3B",border=NA,ylab="Fold enrichment",main="Magnitud",ylim=c(0,24))
+})
+```
+
+Ejemplo: con N=10 000 y n=100, el término A tiene K=2 000 y k=35; B tiene K=50 y k=10. A tiene más genes, pero B tiene mayor enriquecimiento relativo. Evalúa simultáneamente `p.adjust`, magnitud, Count, genes concretos y pertinencia biológica.
+
+### Comprobar los cálculos con tus datos
+
+Reconstruimos las cantidades a partir de las razones reportadas (no del tamaño original del CSV). Este bloque es diagnóstico: no cambia el ORA ni sus filtros.
+
+El bloque **Auditoría de estadísticas** de la Ruta 1 genera `ora_statistics_audit.csv` con estos cálculos y compara los p-values reconstruidos con los reportados.
+
+Si la comparación devuelve diferencias, revisa los denominadores y la versión del motor. Los genes sin anotación GO no necesariamente participan en la prueba. Algunas implementaciones históricas han usado denominadores diferentes con universos personalizados; por eso verificamos que los IDs de interés estén en el background y conservamos los denominadores realmente reportados. Con cero términos no hay estadísticas por término que reconstruir.
+
+La tabla exportada contiene los términos que superaron los filtros de significancia del objeto, **antes** de eliminar redundancia. No es una tabla de todos los términos evaluados. Tampoco debes contar las filas de la ranura interna `@result` como si todas fueran significativas: utiliza `nrow(as.data.frame(ora))` para el resultado reportado por el paquete.
+
+## Reducción de redundancia de términos GO
+
+GO es jerárquica; un mismo grupo de genes puede aparecer en términos generales y específicos relacionados. `simplify()` reduce términos similares mediante la similitud semántica de Wang. Con el criterio `p.adjust` y `min`, favorece el término con el menor p-value ajustado entre términos similares según el algoritmo. El umbral 0.5 conserva el criterio de tu script original; un umbral menor suele producir una reducción más agresiva. No representa un p-value ni un porcentaje de genes compartidos.
+
+El método de Wang representa cada término mediante sus ancestros en el DAG y pondera la contribución de los ancestros según las relaciones semánticas. Dos términos pueden ser semánticamente similares aun cuando compartan pocos genes en nuestra lista. En cambio, Jaccard utiliza el solapamiento observado de genes. Un valor de similitud Wang de 0.5 no significa que el 50 % de los genes sean iguales.
+
+```{r diagram-go, echo=FALSE, fig.width=8, fig.height=4.5}
+local({
+  par(mar=c(0,0,0,0)); plot.new(); plot.window(xlim=c(0,10),ylim=c(0,6))
+  x <- c(5,2.5,7.5,3,7,5); y <- c(5,3.7,3.7,2.4,2.4,1)
+  labels <- c("Proceso biológico","Proceso A","Proceso B","Subproceso A1","Subproceso B1","Proceso compartido")
+  edges <- rbind(c(1,2),c(1,3),c(2,4),c(3,5),c(4,6),c(5,6))
+  for(i in seq_len(nrow(edges))) {
+    a <- edges[i,1]; b <- edges[i,2]
+    arrows(x[b],y[b]+.35,x[a],y[a]-.35,length=.08,col="#647780")
+  }
+  for(i in seq_along(x)) {
+    rect(x[i]-1.35,y[i]-.35,x[i]+1.35,y[i]+.35,col=if(i==6) "#F5E5C9" else "#E3F0F4",border="#647780")
+    text(x[i],y[i],labels[i],cex=.85)
+  }
+})
+```
+
+*DAG conceptual; no son relaciones GO reales. Las flechas muestran un término relacionado con sus ancestros. El mismo término puede tener más de un padre.*
+
+Este paso mejora la legibilidad, pero no constituye una segunda prueba de enriquecimiento, no recalcula FDR y puede ocultar términos biológicamente interesantes. Conservamos siempre el resultado original.
+
+El bloque **Reducir redundancia de términos** de la Ruta 1 implementa esta selección y guarda ambos objetos.
+
+## Cómo interpretar las siete visualizaciones
+
+El objeto `ora_plot` contiene los resultados que usaremos para las figuras. La nube de términos es una excepción: utiliza la tabla original, antes de `simplify()`, como en el script personal. `showCategory` controla cuántos términos se muestran, no su significancia. Si solo hay tres términos, se solicitan como máximo tres.
+
+### Un único control para errores de figuras
+
+Para mantener los bloques legibles, usamos una sola función de protección. `tryCatch()` captura errores de una operación opcional, los registra y devuelve `NULL`; las otras figuras pueden continuar. No se usa para esconder errores de lectura, mapeo o análisis estadístico. La función de exportación evita repetir las mismas dos llamadas a `ggsave()` y protege cada formato por separado. Las advertencias de los paquetes siguen visibles.
+
+
+La primera función recibe una etiqueta y una expresión de R. La segunda recibe el objeto gráfico y un nombre sin extensión. PNG es rasterizado (300 dpi), SVG es vectorial; puedes editarlo en Inkscape. El tamaño está en pulgadas. Si falla una exportación, se intenta la otra. `visualization_log.txt` registra los errores y las omisiones de árbol y mapa.
+
+### Nube de términos (wordcloud)
+
+La nube muestra las descripciones de términos GO con tamaño proporcional a su soporte (`Count`). Es una exploración visual, no una prueba adicional. Los colores son decorativos, no representan significancia; las palabras que no caben pueden omitirse. `min.freq = 1` permite mostrar términos incluso si tienen pocos genes. La semilla hace más reproducible la disposición. No se utiliza `ggsave()` porque `wordcloud()` dibuja mediante gráficos base.
+
+
+El `finally` cierra el dispositivo incluso cuando la nube falla, evitando que otros gráficos terminen en un archivo equivocado.
+
+### Dotplot y barplot: cómo leer los resultados
+
+El dotplot resume GeneRatio (eje X), Count (tamaño) y p.adjust (color). Con un mismo denominador n, GeneRatio y Count son proporcionales. El barplot representa Count (longitud) y p.adjust (color). Ninguno ordena necesariamente los términos por tamaño de efecto. El siguiente ejemplo es ficticio y sirve para reconocer las codificaciones visuales.
+
+```{r diagram-dot-bar, echo=FALSE, fig.width=9, fig.height=4}
+local({
+  d <- data.frame(term=factor(c("DNA repair","Cell cycle","DNA replication"),
+                              levels=rev(c("DNA repair","Cell cycle","DNA replication"))),
+                  Count=c(12,8,5), GeneRatio=c(.12,.08,.05), padj=c(.001,.01,.04))
+  print(ggplot(d,aes(GeneRatio,term,size=Count,colour=padj)) + geom_point() +
+          scale_color_viridis_c(option="viridis",guide=guide_colorbar(reverse=TRUE)) +
+          labs(x="GeneRatio",y=NULL,colour="p.adjust",title="Dotplot didáctico") + theme_bw())
+  print(ggplot(d,aes(Count,term,fill=padj)) + geom_col() +
+          scale_fill_viridis_c(option="cividis",guide=guide_colorbar(reverse=TRUE)) +
+          labs(x="Count",y=NULL,fill="p.adjust",title="Barplot didáctico") + theme_bw())
+})
+```
+
+#### Dotplot
+
+La posición y el tamaño describen el solapamiento; interpreta el color con la leyenda.
+
+#### Barplot
+
+La longitud indica el soporte absoluto de genes, no FoldEnrichment.
+
+#### Paletas Viridis
+
+`option` selecciona la paleta; `direction = -1` invierte la asignación a los datos; `guide_colorbar(reverse = TRUE)` invierte solo el orden visual de la leyenda. Verifica la leyenda y utiliza la escala `fill` o `color` según el gráfico y la versión de enrichplot. Una advertencia de que se reemplaza una escala existente suele ser esperable. Si no cambia el color, consulta `?dotplot` o `?emapplot` y el mapeo gráfico de tu versión. Al comparar figuras entre corridas, los colores no son necesariamente comparables si las escalas tienen límites distintos.
+
+```{r diagram-palettes, echo=FALSE, fig.width=8, fig.height=3.5}
+local({
+  palettes <- c("magma","inferno","plasma","viridis","cividis","rocket","mako","turbo")
+  par(mar=c(0,0,0,0)); plot.new(); plot.window(xlim=c(-2,10),ylim=c(0,9))
+  for (i in seq_along(palettes)) {
+    cols <- viridisLite::viridis(100,option=palettes[i])
+    y <- 9-i
+    rect(seq(0,9.9,.1),y,seq(.1,10,.1),y+.65,col=cols,border=NA)
+    text(-.2,y+.32,palettes[i],adj=1,cex=.85)
+  }
+})
+```
+
+### Cnetplot y heatplot: ¿qué genes sustentan cada término?
+
+El cnetplot es una red bipartita: nodos de genes y términos; aristas de pertenencia. No representa interacciones proteína-proteína. El heatplot es una matriz de pertenencia gen-término: una celda coloreada señala asociación, no nivel de expresión. Ambos revelan genes compartidos sin necesitar log2FC.
+
+```{r diagram-membership, echo=FALSE, fig.width=9, fig.height=4}
+local({
+  m <- matrix(c(1,1,0, 1,0,1, 0,1,1, 1,1,1, 0,0,1),nrow=3)
+  terms <- c("Término A","Término B","Término C")
+  genes <- c("BRCA1","BRCA2","RAD51","ATM","ATR")
+  par(mfrow=c(1,2),mar=c(1,1,3,1))
+  plot.new(); plot.window(xlim=c(-2,10),ylim=c(0,6))
+  ty <- c(5,3,1); gy <- 5.5:1.5
+  for (i in 1:3) for (j in 1:5) if (m[i,j]==1) segments(2,ty[i],7,gy[j],col="#A5B1B6")
+  points(rep(2,3),ty,pch=19,col="#D69A3B",cex=2)
+  points(rep(7,5),gy,pch=19,col="#16849C",cex=1.5)
+  text(1.65,ty,terms,adj=1,cex=.7,xpd=NA); text(7.3,gy,genes,adj=0,cex=.8)
+  title("Red gen-término")
+  par(mar=c(5,5,3,1)); image(1:5,1:3,t(m[3:1,]),col=c("#EDF1F2","#16849C"),
+      breaks=c(-.5,.5,1.5),axes=FALSE,xlab="",ylab="",main="Matriz de pertenencia")
+  axis(1,1:5,genes,las=2,cex.axis=.8); axis(2,1:3,rev(terms),las=1,cex.axis=.8); box()
+})
+```
+
+*Ejemplo conceptual ficticio: ambas figuras representan las mismas asociaciones.*
+
+#### Cnetplot y heatplot
+
+La red ayuda a identificar genes compartidos; la matriz permite verificar de forma compacta qué genes pertenecen a cada término.
+
+### Similitud entre términos: Jaccard, árbol y mapa de enriquecimiento
+
+A diferencia de Wang (similitud semántica de GO), Jaccard utiliza los genes asociados a cada término en el resultado. Su fórmula es $J(A,B)=|A\cap B|/|A\cup B|$. Si A contiene cinco genes, B cinco y comparten dos, la unión tiene ocho y J = 0.25. J = 0 indica que no comparten genes; J = 1 que los conjuntos son idénticos. En este flujo la similitud depende de los genes recuperados por el enriquecimiento, no de una interacción molecular.
+
+```{r diagram-jaccard, echo=FALSE, fig.width=7, fig.height=4}
+local({
+  par(mar=c(0,0,0,0)); plot.new(); plot.window(xlim=c(0,10),ylim=c(0,5),asp=1)
+  symbols(c(3.7,6.3),c(2.5,2.5),circles=c(2,2),inches=FALSE,add=TRUE,
+          bg=c(adjustcolor("#16849C",.25),adjustcolor("#D69A3B",.3)),fg=c("#16849C","#B37A20"))
+  text(3,3.75,"A: 5 genes",font=2); text(7,3.75,"B: 5 genes",font=2)
+  text(3,2.5,"BRCA1\nBRCA2\nRAD51"); text(5,2.5,"ATM\nATR",font=2)
+  text(7,2.5,"CHEK1\nCHEK2\nTP53"); text(5,.25,"Jaccard = 2 / 8 = 0.25",font=2)
+})
+```
+
+Calculamos una sola matriz para el mayor número de términos requerido por los dos gráficos. Con menos de dos términos no hay pares que comparar. `pairwise_termsim()` añade la matriz al objeto de enriquecimiento; no repite la prueba ORA. Guardamos la matriz para que pueda revisarse.
+
+
+#### Treeplot
+
+Agrupa términos jerárquicamente a partir de su similitud; ramas próximas indican mayor parecido según el método elegido. Los grupos coloreados son categorías, no un gradiente de actividad. El corte en grupos se fija como regla visual, no como validación estadística de módulos. La escala de puntos representa p.adjust (verifica la leyenda de tu versión).
+
+Para evitar el error `cutree(): elements of 'k' must be between 1 and ...`, el número de grupos nunca debe superar los términos mostrados. Elegimos un máximo de cinco y aproximadamente un grupo por cada dos términos. Con tres términos se solicita un solo grupo; esto no implica que los tres sean biológicamente equivalentes.
+
+
+#### Enrichment map (emapplot)
+
+Cada nodo es un término; las aristas representan similitud entre términos. El tamaño suele reflejar el número de genes asociados, y el color p.adjust. El parámetro `min_edge` regula las conexiones que se muestran: un valor mayor produce una red más restrictiva. Las posiciones dependen del algoritmo de disposición; no tienen coordenadas biológicas ni prueban causalidad. No es una red de interacción entre proteínas. Si no hay aristas suficientes, la figura puede estar desconectada o no generarse.
+
+
+```{r diagram-tree-map, echo=FALSE, fig.width=9, fig.height=4}
+local({
+  m <- rbind(c(1,1,1,0,0,0),c(1,1,0,0,0,0),c(0,0,0,1,1,1),c(0,0,0,1,1,0))
+  rownames(m) <- paste("Término",LETTERS[1:4])
+  sim <- tcrossprod(m)/(outer(rowSums(m),rowSums(m),"+")-tcrossprod(m))
+  par(mfrow=c(1,2),mar=c(5,4,3,1))
+  plot(hclust(as.dist(1-sim),method="average"),main="Árbol ilustrativo",sub="",xlab="",ylab="Distancia: 1 - J",cex=.8)
+  plot.new(); plot.window(xlim=c(0,10),ylim=c(0,6))
+  x <- c(2,4,6,8); y <- c(4,2,4,2)
+  for (i in 1:3) for(j in (i+1):4) if(sim[i,j]>.2) segments(x[i],y[i],x[j],y[j],lwd=4*sim[i,j],col="#84939A")
+  points(x,y,pch=21,bg=c("#16849C","#16849C","#D69A3B","#D69A3B"),cex=3)
+  text(x,y+.65,LETTERS[1:4],font=2); title("Mapa ilustrativo")
+})
+```
+
+*Datos ficticios: el árbol ilustrativo utiliza enlace promedio y el mapa un umbral de 0.2; el algoritmo del paquete puede utilizar otro enlace o disposición. Ambos se basan en la misma matriz de similitud.*
+
+## Preguntas frecuentes y solución de problemas
+
+**¿Necesito saber programar?** No para ejecutar el flujo estándar: prepara el CSV, instala las dependencias una vez y pulsa Knit.
+
+**¿Se necesitan valores de expresión?** No. ORA utiliza una lista de genes, no sus niveles de expresión.
+
+**¿Dónde están mis archivos?** En la subcarpeta indicada en el resumen de resultados, dentro de `results/`. El HTML se genera junto al Rmd por defecto.
+
+**¿Qué pasa si solo tengo uno o tres términos?** Se intentan las figuras individuales; el árbol y el mapa requieren al menos dos términos, y el número de grupos se adapta. Consulta `visualization_log.txt` para conocer las omisiones.
+
+**RNA-seq:** analiza los genes sobreexpresados y subexpresados por separado si quieres mantener la dirección de los cambios. El enriquecimiento de una lista de genes sobreexpresados no demuestra por sí solo que la vía esté activada.
+
+**WES:** documenta qué variantes y muestras originaron la lista; por ejemplo, genes con variantes somáticas no sinónimas que superaron filtros de calidad. Un ORA de genes mutados identifica funciones sobrerrepresentadas en ellos; no mide expresión, actividad, patogenicidad ni prueba que las variantes sean causales. Si hay sesgos de cobertura, longitud génica o tasa de mutación, una prueba hipergeométrica simple no los corrige. Dependiendo de la pregunta, pueden requerirse métodos específicos de enriquecimiento de mutaciones.
+
+**Prueba inicial recomendada:** usa `genes.csv` con la lista de reparación del DNA incluida. Luego prueba una lista corta (por ejemplo los 50 genes del RNA-seq de macrófagos, ya seleccionados antes de este documento), una lista grande y una con símbolos inválidos. Comprueba que los CSV y RDS existan, que los gráficos posibles se guarden y que los mensajes expliquen las omisiones. El número de términos no se puede predecir sin conocer las anotaciones instaladas.
+
+**Sin resultados significativos:** revisa la lista, el mapeo, el universo, la ontología y el tamaño de los conjuntos. Una lista pequeña puede tener poca potencia. No relajes umbrales solo para obtener una figura; cualquier cambio exploratorio debe quedar documentado.
+
+**Muchos genes sin mapear:** verifica si usaste símbolos HGNC, IDs Ensembl o aliases. Si tus datos vienen de Excel, revisa que no se hayan convertido símbolos en fechas.
+
+**Términos muy generales o repetitivos:** consulta primero los resultados originales; ajusta la similitud semántica o el rango de tamaños de conjuntos justificando el cambio.
+
+**Errores de paquetería:** verifica `BiocManager::valid()` y la versión de Bioconductor compatible con R. No mezcles versiones incompatibles.
+
+## Repaso: preguntas para estudiar
+
+Intenta responder antes de mirar la solución. Los ejemplos son hipotéticos; las estadísticas reales se consultan en `ora_statistics_audit.csv`.
+
+1. Si N=10 000, K=200, n=100 y k=12, ¿cuántos genes se esperan y cuál es el FoldEnrichment? ¿Qué diferencia hay entre GeneRatio y RichFactor?
+2. ¿Por qué un panel de Xenium no debería compararse automáticamente contra todos los genes humanos anotados?
+3. Si una lista de WES no contiene valores de expresión, ¿puede utilizarse en ORA? ¿Qué conclusión biológica está justificada?
+4. ¿Por qué un término con mayor Count puede tener menor FoldEnrichment?
+5. ¿En qué se diferencia Wang de Jaccard? ¿Qué hace `simplify()` con los p-values?
+6. Si obtienes tres términos significativos y solicitas cinco grupos en `treeplot()`, ¿qué falla? ¿Es un error de ORA?
+
+<details>
+<summary>Consultar respuestas</summary>
+
+1. Se esperan 2 y se observan 12, por tanto FoldEnrichment=6. GeneRatio=12/100; RichFactor=12/200.
+2. Porque la selección está condicionada a los genes evaluables en el panel; una referencia general puede confundir el diseño del panel con la biología de la lista.
+3. Sí. Se identifican funciones sobrerrepresentadas entre los genes seleccionados; no se demuestra actividad, efecto funcional de la variante ni causalidad.
+4. Porque Count no considera la frecuencia de referencia del término. Un término grande puede contener muchos genes por azar.
+5. Wang compara relaciones semánticas GO; Jaccard compara genes compartidos. `simplify()` selecciona términos representativos sin volver a ejecutar la prueba ni ajustar nuevamente los p-values.
+6. `cutree()` no puede solicitar más grupos que elementos disponibles. El ORA puede ser válido; solo falla la visualización. El tutorial ajusta el número de grupos o registra la omisión.
+
+</details>
+
+# Referencias y documentación
+
+- [clusterProfiler: Bioconductor](https://bioconductor.org/packages/release/bioc/html/clusterProfiler.html).
+- [Wu et al.: clusterProfiler 4.0 (2021)](https://doi.org/10.1016/j.xinn.2021.100141).
+- [Biomedical Knowledge Mining Toolkit](https://yulab-smu.top/biomedical-knowledge-mining-book/).
+- [Gene Ontology: GO enrichment analysis](https://geneontology.org/docs/go-enrichment-analysis/).
+- [NCI: Functional enrichment analysis](https://bioinformatics.ccr.cancer.gov/docs/bioinformatics-for-beginners-2026/Module_3_DEG_Pathway/Lesson10/).
+- [enrichplot: Bioconductor](https://bioconductor.org/packages/release/bioc/html/enrichplot.html).
+- [Manual de enrichGO](https://rdrr.io/bioc/clusterProfiler/man/enrichGO.html).
+- [Wang et al. (2007): método de similitud semántica GO](https://doi.org/10.1093/bioinformatics/btm087).
+- [Benjamini y Hochberg (1995): FDR](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x).
+- [R: distribución hipergeométrica](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Hypergeometric.html).
+- [HGNC: búsqueda de símbolos oficiales](https://www.genenames.org/).
+
+## Tutoriales y recursos complementarios
+
+- BioStatSquid. [Pathway enrichment analysis: explained](https://biostatsquid.com/pathway-enrichment-analysis-explained/). Fundamentos e interpretación del enriquecimiento funcional.
+- BioStatSquid. [Pathway enrichment analysis: plots](https://biostatsquid.com/pathway-enrichment-analysis-plots/). Visualizaciones y personalización de gráficos en R.
+
+Adaptado del script `pea_ora.R` (Raúl Valderrama, mayo de 2025). Se conserva el enfoque ORA de GO, conversión de identificadores, reducción de redundancia y visualización; se elimina la dependencia de datos de expresión y se añade un universo opcional y un registro de ejecución. El script personal fue probado por el autor con RNA-seq de macrófagos. Esta adaptación Rmd todavía requiere validación local de Knit y gráficos, particularmente con pocos términos. No se modifica el script personal.
+

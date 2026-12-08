@@ -1,0 +1,35 @@
+# R / RStudio
+.Rhistory
+.RData
+.Ruserdata
+.Rproj.user/
+.Renviron
+.Rprofile
+
+# Local analyses and private data
+/results/
+/data_private/
+/local/
+/private/
+
+# R Markdown / LaTeX generated intermediates
+*.knit.md
+*.utf8.md
+*_cache/
+*_files/
+*.aux
+*.log
+*.out
+*.toc
+*.tex
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+
+# Rendered documents in the root; publish reviewed copies in docs/
+/ORA_GO_Human_Tutorial.html
+/ORA_GO_Human_Tutorial.pdf
+
+# OS
+.DS_Store
+Thumbs.db
