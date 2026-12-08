@@ -2,7 +2,7 @@
 
 [Volver al repositorio](../README.md)
 
-Esta carpeta está reservada para las versiones HTML y PDF generadas con los genes de ejemplo públicos. En esta etapa aún no contiene los reportes compilados. El tutorial fuente está disponible en [ORA_GO_Human_Tutorial.Rmd](../ORA_GO_Human_Tutorial.Rmd).
+El tutorial fuente está disponible en [ORA_GO_Human_Tutorial.Rmd](../ORA_GO_Human_Tutorial.Rmd) y lso resultados de la ejecución de prueba son los archivos: "ORA_GO_Human_Tutorial.pdf " e "index.html"
 
 ## Generar la documentación
 
