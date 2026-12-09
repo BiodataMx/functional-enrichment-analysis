@@ -10,12 +10,12 @@ No necesitas valores de expresión ni experiencia previa programando en R para e
 
 | ¿Qué quieres hacer? | Recurso |
 | --- | --- |
-| Ejecutar mi propio análisis de forma automatizada | [R Markdown](ORA_GO_Human_Tutorial.Rmd) |
+| Ejecutar el análisis de forma automatizada | [R Markdown](ORA_GO_Human_Tutorial.Rmd) |
 | Aprender a programar el análisis paso a paso | [Script de R](ORA_GO_Human_StepByStep.R) |
-| Consultar el tutorial desde mi navegador | [Tutorial en línea](https://biodatamx.github.io/functional-enrichment-analysis/) |
+| Consultar el tutorial desde el navegador | [Tutorial en línea](https://biodatamx.github.io/functional-enrichment-analysis/) |
 | Estudiar los fundamentos y la metodología | [Guía de estudio PDF](docs/ORA_GO_Human_Tutorial.pdf) |
 | Probar el análisis | [Datos de ejemplo](genes.csv) |
-| Explorar las tablas y figuras generadas | [Resultados de ejemplo](results/example_DNA_repair/) |
+| Explorar las tablas y figuras generadas | [Resultados de ejemplo](results/) |
 
 Ambos archivos ejecutables utilizan la misma estructura de entrada
 y los mismos fundamentos metodológicos. Elige el que mejor se
