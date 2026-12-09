@@ -8,13 +8,18 @@ No necesitas valores de expresión ni experiencia previa programando en R para e
 
 ## Empieza aquí
 
-| Recurso | Descripción |
+| ¿Qué quieres hacer? | Recurso |
 | --- | --- |
-| [Tutorial en línea](https://biodatamx.github.io/functional-enrichment-analysis/) | Consulta la guía HTML desde tu navegador. |
-| [Guía de estudio PDF](docs/ORA_GO_Human_Tutorial.pdf) | Estudia los fundamentos y la metodología. |
-| [R Markdown](ORA_GO_Human_Tutorial.Rmd) | Realiza tu propio análisis. |
-| [Datos de ejemplo](genes.csv) | Prueba el tutorial. |
-| [Resultados de ejemplo](results/example_DNA_repair/) | Explora las tablas y figuras generadas. |
+| Ejecutar mi propio análisis de forma automatizada | [R Markdown](ORA_GO_Human_Tutorial.Rmd) |
+| Aprender a programar el análisis paso a paso | [Script de R](ORA_GO_Human_StepByStep.R) |
+| Consultar el tutorial desde mi navegador | [Tutorial en línea](https://biodatamx.github.io/functional-enrichment-analysis/) |
+| Estudiar los fundamentos y la metodología | [Guía de estudio PDF](docs/ORA_GO_Human_Tutorial.pdf) |
+| Probar el análisis | [Datos de ejemplo](genes.csv) |
+| Explorar las tablas y figuras generadas | [Resultados de ejemplo](results/example_DNA_repair/) |
+
+Ambos archivos ejecutables utilizan la misma estructura de entrada
+y los mismos fundamentos metodológicos. Elige el que mejor se
+adapte a tu experiencia y objetivos de aprendizaje.
 
 ## Resultados de ejemplo
 
@@ -112,24 +117,36 @@ Las figuras se generan cuando existen datos suficientes. La ausencia de término
 
 ## Resultados y reproducibilidad
 
-- `ora_results.csv`: resultados significativos originales.
-- `ora_results_for_plots.csv`: términos utilizados en las visualizaciones.
-- `gene_id_mapping.csv`: diagnóstico de conversión de identificadores.
-- `ora_statistics_audit.csv`: reconstrucción de las métricas estadísticas, si existen términos.
-- `*.png` y `*.svg`: figuras disponibles, listas para consultar o editar.
-- `parameters.csv`, `sessionInfo.txt`, `annotation_metadata.txt`: parámetros y versiones de software y anotaciones.
-- `visualization_log.txt`: diagnóstico de visualizaciones.
+Cada ejecución genera una carpeta independiente dentro de `results/`, que contiene:
 
-**Interpretación:** ORA detecta sobrerrepresentación de anotaciones en una lista de genes. No demuestra por sí mismo activación de procesos, causalidad ni interacciones físicas entre proteínas.
+- **Tablas CSV:** resultados estadísticos, anotaciones y métricas de enriquecimiento.
+- **Figuras PNG y SVG:** visualizaciones listas para consultar, compartir o editar.
+- **Objetos RDS:** resultados reutilizables sin repetir el análisis.
+- **Registros de reproducibilidad:** parámetros, versiones de software y diagnóstico de ejecución.
+
+Consulta la [guía de resultados](results/README.md) para conocer el contenido y la interpretación de cada archivo.
+
+**Importante:** ORA detecta la sobrerrepresentación de anotaciones funcionales en una lista de genes. No demuestra por sí mismo activación de procesos, causalidad ni interacciones físicas entre proteínas.
 
 ## Aprende con el tutorial
 
 La segunda ruta explica Gene Ontology, la prueba hipergeométrica, el universo de referencia, FDR, GeneRatio, BgRatio, FoldEnrichment, similitud de Wang y Jaccard. Incluye ilustraciones, ejemplos reproducibles y preguntas de repaso.
 
-## Referencias y recursos
+## Referencias y atribuciones
+
+Este proyecto integra metodologías previamente publicadas y herramientas de código abierto en un flujo de trabajo educativo y reproducible.
+
+### Fundamentos y herramientas
 
 - [clusterProfiler 4.0 — Wu et al., 2021](https://doi.org/10.1016/j.xinn.2021.100141).
 - [Gene Ontology — GO enrichment analysis](https://geneontology.org/docs/go-enrichment-analysis/).
+- [enrichplot — Bioconductor](https://bioconductor.org/packages/release/bioc/html/enrichplot.html).
+- [AnnotationDbi — Bioconductor](https://bioconductor.org/packages/release/bioc/html/AnnotationDbi.html).
+
+### Recursos educativos
+
+Los siguientes materiales fueron especialmente útiles durante el desarrollo del tutorial:
+
 - [Biomedical Knowledge Mining Toolkit](https://yulab-smu.top/biomedical-knowledge-mining-book/).
 - [BioStatSquid — Pathway enrichment analysis: explained](https://biostatsquid.com/pathway-enrichment-analysis-explained/).
 - [BioStatSquid — Pathway enrichment analysis: plots](https://biostatsquid.com/pathway-enrichment-analysis-plots/).
@@ -138,22 +155,16 @@ La segunda ruta explica Gene Ontology, la prueba hipergeométrica, el universo d
 
 **Raúl Valderrama** · [Marval96](https://github.com/Marval96) · BioDataMX.
 
-Si detectas un problema o tienes una propuesta de mejora, puedes abrir un [Issue](https://github.com/BiodataMx/functional-enrichment-analysis/issues). Incluye las versiones de R y los paquetes, el mensaje de error y, cuando sea posible, un ejemplo mínimo con datos que puedan compartirse públicamente. No adjuntes datos clínicos, inéditos o confidenciales.
+Este proyecto busca contribuir a la formación bioinformática y promover el análisis reproducible de datos biológicos.
 
-Consulta [CITATION.cff](CITATION.cff) para citar este trabajo. El repositorio se distribuye bajo la [licencia MIT](LICENSE).
+Las sugerencias, correcciones y propuestas de mejora son bienvenidas. Puedes compartirlas mediante [GitHub Issues](https://github.com/BiodataMx/functional-enrichment-analysis/issues).
 
-## Agradecimientos y atribuciones
-
-Este proyecto es un recurso educativo de BioDataMX desarrollado con el objetivo de facilitar la ejecución, comprensión e interpretación de análisis de enriquecimiento funcional de genes humanos.
-
-El flujo de trabajo se basa en metodologías previamente publicadas y en herramientas de código abierto, particularmente `clusterProfiler`, `enrichplot`, `AnnotationDbi` y Gene Ontology.
-
-Los siguientes recursos fueron especialmente útiles durante el desarrollo del tutorial:
-
-- [Biomedical Knowledge Mining Toolkit](https://yulab-smu.top/biomedical-knowledge-mining-book/).
-- [BioStatSquid — Pathway enrichment analysis explained](https://biostatsquid.com/pathway-enrichment-analysis-explained/).
-- [BioStatSquid — Pathway enrichment analysis plots](https://biostatsquid.com/pathway-enrichment-analysis-plots/).
-
-Se utilizó ChatGPT (OpenAI) como herramienta de asistencia para la revisión y adaptación del código, la documentación, la elaboración de ejemplos didácticos y la identificación de posibles errores. La revisión científica y la responsabilidad sobre el contenido final corresponden al autor.
+Si reportas un problema, incluye las versiones de R y los paquetes, el mensaje de error y, cuando sea posible, un ejemplo mínimo reproducible. No compartas datos clínicos, inéditos o confidenciales.
 
 Si este recurso resulta útil para tu investigación o formación, agradecemos que consideres citar el repositorio, además de las herramientas y referencias metodológicas originales.
+
+Consulta [CITATION.cff](CITATION.cff) para obtener la información de citación.
+
+### Licencia
+
+El código original del proyecto se distribuye bajo la [licencia MIT](LICENSE). Los recursos de terceros conservan sus respectivas licencias.
