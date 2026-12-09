@@ -18,23 +18,17 @@ No necesitas valores de expresión ni experiencia previa programando en R para e
 
 ## Resultados de ejemplo
 
-El siguiente análisis se realizó utilizando los 25 genes
-relacionados con reparación del DNA incluidos en `genes.csv`.
+Análisis realizado con los 25 genes relacionados con reparación 
+del DNA incluidos en `genes.csv`.
 
-Los resultados permiten explorar los procesos biológicos
-sobrerrepresentados, los genes asociados a cada término
-y las relaciones funcionales entre términos GO.
+| Dotplot | Treeplot |
+| :---: | :---: |
+| ![Dotplot](results/example_DNA_repair/dotplot.png) | ![Treeplot](results/example_DNA_repair/treeplot.png) |
+| Enriquecimiento y significancia estadística | Agrupamiento funcional de términos GO |
 
-### Dotplot
-
-![Dotplot](results/example_DNA_repair/dotplot.png)
-
-### Treeplot
-
-![Treeplot](results/example_DNA_repair/treeplot.png)
-
-Consulta todas las tablas y visualizaciones en la
-[carpeta de resultados](results/example_DNA_repair).
+Consulta todas las tablas y figuras en la 
+[carpeta de resultados](results/example_DNA_repair/) 
+y nuestra [guía de interpretación](results/README.md).
 
 ## Análisis rápido en tres pasos
 
